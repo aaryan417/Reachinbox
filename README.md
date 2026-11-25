@@ -132,16 +132,17 @@ Copy-Item backend\.env.example backend\.env
 ```
 
 ### Configuring `.env` and `backend/.env` for a Fresh Clone
-1. **Database alignment:** By default, root `.env.example` and `backend/.env.example` both use `reachinbox_user` / `change_me_in_env` / `reachinbox_db` on port `5432` so Docker Compose and Prisma match out of the box. If you change `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, or `POSTGRES_PORT` in root `.env`, update `DATABASE_URL` in `backend/.env` to match.
-2. **Redis & Elasticsearch:** Default Docker Compose ports (`REDIS_PORT=6379`, `ELASTICSEARCH_URL=http://localhost:9200`) already match `backend/.env.example`.
-3. **OAuth, SMTP & Secrets:** Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD` (and optionally `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`, `ADMIN_EMAILS`).
+1. **Isolated default host ports:** To avoid collisions with other local PostgreSQL/Redis/Elasticsearch instances, Docker Compose and the `.env.example` templates default to isolated host ports: **PostgreSQL `5434`**, **Redis `6380`**, and **Elasticsearch `9201`**.
+2. **Database alignment:** By default, root `.env.example` and `backend/.env.example` both use `reachinbox_user` / `change_me_in_env` / `reachinbox_db` on port `5434` so Docker Compose and Prisma match out of the box. If you change `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, or `POSTGRES_PORT` in root `.env`, update `DATABASE_URL` in `backend/.env` to match.
+3. **Redis & Elasticsearch alignment:** `REDIS_PORT=6380` and `ELASTICSEARCH_PORT=9201` in root `.env` map Docker Compose's host ports to `REDIS_PORT=6380` and `ELASTICSEARCH_URL=http://localhost:9201` in `backend/.env`. If you change either port in root `.env`, update the corresponding value in `backend/.env`.
+4. **OAuth, SMTP & Secrets:** Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD` (and optionally `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`, `ADMIN_EMAILS`).
 
 ### Key Environment Variables
 
-- **Root (`.env`):** `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`
+- **Root (`.env`):** `POSTGRES_PORT` (`5434`), `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `REDIS_PORT` (`6380`), `ELASTICSEARCH_PORT` (`9201`), `ELASTICSEARCH_URL` (`http://localhost:9201`)
 - **Backend (`backend/.env`):**
   - App & URLs: `NODE_ENV`, `PORT` (`5000`), `FRONTEND_URL` (`http://localhost:5173`), `BACKEND_URL` (`http://localhost:5000`)
-  - Datastores: `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `ELASTICSEARCH_URL`
+  - Datastores: `DATABASE_URL` (`...:5434/...`), `REDIS_HOST`, `REDIS_PORT` (`6380`), `REDIS_PASSWORD`, `ELASTICSEARCH_URL` (`http://localhost:9201`)
   - Auth & Security: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `ADMIN_EMAILS`
   - SMTP (Test): `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, `ETHEREAL_FROM_NAME`
   - Slack: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`
@@ -173,20 +174,22 @@ Copy-Item backend\.env.example backend\.env
 
 ## 6. Start Docker Compose Services
 
-From the **repository root**, start PostgreSQL, Redis, and Elasticsearch in the background:
+From the **repository root**, start PostgreSQL, Redis, and Elasticsearch in the background using a unique Compose project name (`-p reachinbox-fresh-test`) for isolated fresh-clone testing:
 
 ```powershell
-docker compose up -d
-docker compose ps
+docker compose -p reachinbox-fresh-test up -d
+docker compose -p reachinbox-fresh-test ps
 ```
 
 Check logs if any container is still starting:
 
 ```powershell
-docker compose logs -f
+docker compose -p reachinbox-fresh-test logs -f
 ```
 
-> **Port Note:** `docker-compose.yml` defaults PostgreSQL to port `5432` (configurable via `POSTGRES_PORT` in root `.env`). Make sure the port in `DATABASE_URL` inside `backend/.env` matches `POSTGRES_PORT` (for example, `5433` if `5432` is already occupied on your host).
+> **Project Isolation Note:** Passing `-p reachinbox-fresh-test` creates separate project-scoped containers, networks, and volumes without touching existing project resources on your machine.
+
+> **Port Note:** `docker-compose.yml` defaults PostgreSQL to port `5434` (`POSTGRES_PORT`), Redis to `6380` (`REDIS_PORT`), and Elasticsearch to `9201` (`ELASTICSEARCH_PORT`). Make sure `DATABASE_URL`, `REDIS_PORT`, and `ELASTICSEARCH_URL` in `backend/.env` match the ports configured in root `.env`.
 
 > **Security Note:** `docker-compose.yml` sets `xpack.security.enabled=false` on Elasticsearch **for local development only**. Always enable TLS and authentication in production.
 
