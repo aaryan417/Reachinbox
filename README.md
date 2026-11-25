@@ -191,7 +191,7 @@ Copy-Item frontend\.env.example frontend\.env
 Run Prisma migrations and generate the client from `backend/`:
 
 ```powershell
-Set-Location backend
+cd backend
 npx prisma migrate deploy
 npx prisma generate
 ```
@@ -199,7 +199,7 @@ npx prisma generate
 For local development with schema changes or seeding:
 
 ```powershell
-Set-Location backend
+cd backend
 npx prisma migrate dev
 npm run db:seed
 ```
@@ -212,13 +212,13 @@ Start the backend (API + BullMQ worker) and frontend (Vite dev server) in separa
 
 **Terminal 1 — Backend (`http://localhost:5000`):**
 ```powershell
-Set-Location backend
+cd backend
 npm run dev
 ```
 
 **Terminal 2 — Frontend (`http://localhost:5173`):**
 ```powershell
-Set-Location frontend
+cd frontend
 npm run dev
 ```
 
@@ -232,7 +232,7 @@ Ensure Docker containers (`postgres`, `redis`, `elasticsearch`) are running befo
 
 ### Backend (`backend/`)
 ```powershell
-Set-Location backend
+cd backend
 npm run lint
 npm run typecheck
 npm test
@@ -242,7 +242,7 @@ npm run similarity
 
 ### Frontend (`frontend/`)
 ```powershell
-Set-Location frontend
+cd frontend
 npm run lint
 npm run typecheck
 npm test
