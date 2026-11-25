@@ -1,8 +1,16 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+const backendEnvPath = path.resolve(__dirname, '../../.env');
+const rootEnvPath = path.resolve(__dirname, '../../../.env');
+
+// Load backend/.env explicitly first (overriding any stale/empty inherited env vars outside tests)
+// regardless of current working directory, then fill remaining unset vars from root .env.
+dotenv.config({
+  path: backendEnvPath,
+  override: process.env['NODE_ENV'] !== 'test',
+});
+dotenv.config({ path: rootEnvPath });
 
 function requireEnv(key: string): string {
   const value = process.env[key];
@@ -37,12 +45,12 @@ export const config = {
   },
 
   google: {
-    clientId: process.env['GOOGLE_CLIENT_ID'] ?? '',
-    clientSecret: process.env['GOOGLE_CLIENT_SECRET'] ?? '',
+    clientId: (process.env['GOOGLE_CLIENT_ID'] ?? '').trim(),
+    clientSecret: (process.env['GOOGLE_CLIENT_SECRET'] ?? '').trim(),
     callbackUrl: optionalEnv(
       'GOOGLE_CALLBACK_URL',
       'http://localhost:5000/api/auth/google/callback',
-    ),
+    ).trim(),
   },
 
   session: {
