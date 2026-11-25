@@ -111,6 +111,7 @@ reachinbox/
 Install workspace dependencies from the repository root (Windows PowerShell):
 
 ```powershell
+cd Reachinbox
 npm install
 ```
 
