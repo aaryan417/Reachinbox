@@ -93,7 +93,7 @@ reachinbox/
 │   │   ├── utils/                   # emailHelpers.ts
 │   │   └── App.tsx
 │   ├── tests/                       # Vitest + React Testing Library tests
-│   └── .env.example
+│   └── package.json
 ├── docker-compose.yml               # PostgreSQL, Redis, Elasticsearch services
 ├── .env.example                     # Root monorepo / Docker Compose env template
 ├── .gitignore
@@ -102,26 +102,78 @@ reachinbox/
 
 ---
 
-## 4. Prerequisites & Installation
+## 4. Prerequisites, Clone & Install
 
 - **Node.js:** `>= 20.0.0` (verified on `v22.18.0`)
 - **npm:** `>= 10.0.0` (verified on `10.9.3`)
 - **Docker & Docker Compose:** Required for PostgreSQL, Redis, and Elasticsearch
 
-Install workspace dependencies from the repository root (Windows PowerShell):
+From the parent directory where you want to clone the project, clone the repository, enter the repository root, and install workspace dependencies:
 
 ```powershell
+git clone <your-repository-url> Reachinbox
 cd Reachinbox
 npm install
 ```
 
-*(Or install each workspace individually via `npm install --workspace=backend` and `npm install --workspace=frontend`.)*
+> **Directory Note:** `cd Reachinbox` assumes you are in the parent directory of the cloned repository. If you are already inside the repository root, skip `cd Reachinbox` and run `npm install` directly.
+
+*(Or install each workspace individually from the repository root via `npm install --workspace=backend` and `npm install --workspace=frontend`.)*
 
 ---
 
-## 5. Docker Compose Infrastructure
+## 5. Environment Configuration
 
-Start PostgreSQL, Redis, and Elasticsearch in the background:
+Run these commands from the **repository root** in Windows PowerShell to create your local `.env` files (never commit `.env` files or real secrets):
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend\.env.example backend\.env
+```
+
+### Configuring `.env` and `backend/.env` for a Fresh Clone
+1. **Database alignment:** By default, root `.env.example` and `backend/.env.example` both use `reachinbox_user` / `change_me_in_env` / `reachinbox_db` on port `5432` so Docker Compose and Prisma match out of the box. If you change `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, or `POSTGRES_PORT` in root `.env`, update `DATABASE_URL` in `backend/.env` to match.
+2. **Redis & Elasticsearch:** Default Docker Compose ports (`REDIS_PORT=6379`, `ELASTICSEARCH_URL=http://localhost:9200`) already match `backend/.env.example`.
+3. **OAuth, SMTP & Secrets:** Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD` (and optionally `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`, `ADMIN_EMAILS`).
+
+### Key Environment Variables
+
+- **Root (`.env`):** `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`
+- **Backend (`backend/.env`):**
+  - App & URLs: `NODE_ENV`, `PORT` (`5000`), `FRONTEND_URL` (`http://localhost:5173`), `BACKEND_URL` (`http://localhost:5000`)
+  - Datastores: `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `ELASTICSEARCH_URL`
+  - Auth & Security: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `ADMIN_EMAILS`
+  - SMTP (Test): `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, `ETHEREAL_FROM_NAME`
+  - Slack: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`
+  - Worker & Rate Limits: `WORKER_CONCURRENCY`, `WORKER_MAX_ATTEMPTS`, `WORKER_BACKOFF_DELAY_MS`, `MIN_DELAY_BETWEEN_EMAILS_MS`, `MAX_EMAILS_PER_HOUR_PER_SENDER`, `MAX_EMAILS_PER_HOUR_GLOBAL`
+- **Frontend (optional):** No `.env` file is required for local development (`VITE_BACKEND_URL` defaults to `http://localhost:5000`).
+
+### OAuth & SMTP Setup Guides
+
+#### Google OAuth2
+1. Create an **OAuth 2.0 Client ID (Web application)** in Google Cloud Console.
+2. Add Authorized JavaScript origin: `http://localhost:5173` (and `http://localhost:5000`).
+3. Add Authorized redirect URI: `http://localhost:5000/api/auth/google/callback`.
+4. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in `backend/.env`.
+
+#### Ethereal SMTP (Development Test Inbox)
+> **Important:** [Ethereal](https://ethereal.email) is a **fake/test SMTP service** for development and QA. Emails sent through Ethereal are captured in your Ethereal web inbox (with a preview URL logged in `EmailLog`) and are **not delivered to real recipient inboxes**.
+
+1. Create a test account at `https://ethereal.email/create`.
+2. Set `ETHEREAL_HOST=smtp.ethereal.email`, `ETHEREAL_PORT=587`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, and `ETHEREAL_FROM_NAME` in `backend/.env`.
+
+#### Slack OAuth2 & Rate-Limit Notifications
+1. Create a Slack App at `https://api.slack.com/apps`.
+2. Under **OAuth & Permissions**, add Redirect URL: `http://localhost:5000/api/slack/callback`.
+3. Request Bot Token Scopes: `chat:write` and `incoming-webhook`.
+4. Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`, and a 32+ character `TOKEN_ENCRYPTION_KEY` in `backend/.env`.
+5. Connect from the dashboard sidebar user dropdown (`Slack Alerts -> Connect Slack`). When sender, campaign, or global hourly rate limits are reached, ReachInbox sends a notification to the selected Slack channel (deduplicated once per hour per limit scope via Redis).
+
+---
+
+## 6. Start Docker Compose Services
+
+From the **repository root**, start PostgreSQL, Redis, and Elasticsearch in the background:
 
 ```powershell
 docker compose up -d
@@ -140,60 +192,9 @@ docker compose logs -f
 
 ---
 
-## 6. Environment Configuration
+## 7. Database Migrations & Seed
 
-Copy each `.env.example` template to `.env` in Windows PowerShell (never commit `.env` files or real secrets):
-
-```powershell
-Copy-Item .env.example .env
-Copy-Item backend\.env.example backend\.env
-```
-
-### Configuring `backend/.env` for a Fresh Clone
-1. **Database alignment:** By default, root `.env.example` and `backend/.env.example` both use `reachinbox_user` / `change_me_in_env` / `reachinbox_db` on port `5432` so Docker Compose and Prisma match out of the box. If you change `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, or `POSTGRES_PORT` in root `.env`, update `DATABASE_URL` in `backend/.env` to match.
-2. **Redis & Elasticsearch:** Default Docker Compose ports (`REDIS_PORT=6379`, `ELASTICSEARCH_URL=http://localhost:9200`) already match `backend/.env.example`.
-3. **OAuth, SMTP & Secrets:** Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD` (and optionally `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`, `ADMIN_EMAILS`).
-
-### Key Environment Variables
-
-- **Root (`.env`):** `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`
-- **Backend (`backend/.env`):**
-  - App & URLs: `NODE_ENV`, `PORT` (`5000`), `FRONTEND_URL` (`http://localhost:5173`), `BACKEND_URL` (`http://localhost:5000`)
-  - Datastores: `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `ELASTICSEARCH_URL`
-  - Auth & Security: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `ADMIN_EMAILS`
-  - SMTP (Test): `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, `ETHEREAL_FROM_NAME`
-  - Slack: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`
-  - Worker & Rate Limits: `WORKER_CONCURRENCY`, `WORKER_MAX_ATTEMPTS`, `WORKER_BACKOFF_DELAY_MS`, `MIN_DELAY_BETWEEN_EMAILS_MS`, `MAX_EMAILS_PER_HOUR_PER_SENDER`, `MAX_EMAILS_PER_HOUR_GLOBAL`
-- **Frontend (optional):** No `.env` file is required for local development (`VITE_BACKEND_URL` defaults to `http://localhost:5000`).
-
----
-
-## 7. OAuth & SMTP Configuration Guides
-
-### Google OAuth2
-1. Create an **OAuth 2.0 Client ID (Web application)** in Google Cloud Console.
-2. Add Authorized JavaScript origin: `http://localhost:5173` (and `http://localhost:5000`).
-3. Add Authorized redirect URI: `http://localhost:5000/api/auth/google/callback`.
-4. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in `backend/.env`.
-
-### Ethereal SMTP (Development Test Inbox)
-> **Important:** [Ethereal](https://ethereal.email) is a **fake/test SMTP service** for development and QA. Emails sent through Ethereal are captured in your Ethereal web inbox (with a preview URL logged in `EmailLog`) and are **not delivered to real recipient inboxes**.
-
-1. Create a test account at `https://ethereal.email/create`.
-2. Set `ETHEREAL_HOST=smtp.ethereal.email`, `ETHEREAL_PORT=587`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, and `ETHEREAL_FROM_NAME` in `backend/.env`.
-
-### Slack OAuth2 & Rate-Limit Notifications
-1. Create a Slack App at `https://api.slack.com/apps`.
-2. Under **OAuth & Permissions**, add Redirect URL: `http://localhost:5000/api/slack/callback`.
-3. Request Bot Token Scopes: `chat:write` and `incoming-webhook`.
-4. Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`, and a 32+ character `TOKEN_ENCRYPTION_KEY` in `backend/.env`.
-5. Connect from the dashboard sidebar user dropdown (`Slack Alerts -> Connect Slack`). When sender, campaign, or global hourly rate limits are reached, ReachInbox sends a notification to the selected Slack channel (deduplicated once per hour per limit scope via Redis).
-
----
-
-## 8. Database Migrations & Seed
-
-Run Prisma migrations and generate the client from `backend/`:
+From the **repository root**, enter `backend/`, apply the committed Prisma migrations, and generate the Prisma client:
 
 ```powershell
 cd backend
@@ -201,19 +202,22 @@ npx prisma migrate deploy
 npx prisma generate
 ```
 
-For local development with schema changes or seeding:
+Optionally run the idempotent development seed script:
 
 ```powershell
-cd backend
-npx prisma migrate dev
 npm run db:seed
 ```
 
+Return to the repository root when finished (`cd ..`).
+
+- **`npx prisma migrate deploy`:** Applies already-committed SQL migrations from `backend/prisma/migrations/` without creating new migration files. Use this on a fresh clone, CI, or production.
+- **`npx prisma migrate dev`:** Creates and applies new migration files during local development when you modify `backend/prisma/schema.prisma`.
+
 ---
 
-## 9. Running Locally
+## 8. Running Locally
 
-Start the backend (API + BullMQ worker) and frontend (Vite dev server) in separate PowerShell terminals:
+Start the backend (API + BullMQ worker) and frontend (Vite dev server) in separate PowerShell terminals from the **repository root**:
 
 **Terminal 1 — Backend (`http://localhost:5000`):**
 ```powershell
@@ -231,7 +235,7 @@ Vite proxies `/api/*` requests to `http://localhost:5000` during development.
 
 ---
 
-## 10. Testing, Lint, Typecheck, Build & Code Similarity
+## 9. Testing, Lint, Typecheck, Build & Code Similarity
 
 Ensure Docker containers (`postgres`, `redis`, `elasticsearch`) are running before running backend integration tests.
 
@@ -257,7 +261,7 @@ npm run similarity
 
 ---
 
-## 11. API Overview
+## 10. API Overview
 
 ### Health
 - `GET /api/health` — Basic API liveness check
@@ -291,7 +295,7 @@ npm run similarity
 
 ---
 
-## 12. Security Considerations, Architecture Decisions & Known Limitations
+## 11. Security Considerations, Architecture Decisions & Known Limitations
 
 - **Token & Session Security:** Slack bot tokens are encrypted at rest with AES-256-GCM (`TOKEN_ENCRYPTION_KEY`); OAuth states are compared with `crypto.timingSafeEqual`; sessions use Redis-backed `httpOnly` cookies (`sameSite=lax`).
 - **Upload & HTML Safety:** Attachments are validated by MIME type and extension, stored with UUID filenames outside user-controlled paths, and never expose `storagePath` over APIs. Email HTML previews are sanitized client-side before rendering.
