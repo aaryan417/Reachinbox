@@ -142,13 +142,17 @@ docker compose logs -f
 
 ## 6. Environment Configuration
 
-Copy each `.env.example` template to `.env` (never commit `.env` files or real secrets):
+Copy each `.env.example` template to `.env` in Windows PowerShell (never commit `.env` files or real secrets):
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
 ```
+
+### Configuring `backend/.env` for a Fresh Clone
+1. **Database alignment:** By default, root `.env.example` and `backend/.env.example` both use `reachinbox_user` / `change_me_in_env` / `reachinbox_db` on port `5432` so Docker Compose and Prisma match out of the box. If you change `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, or `POSTGRES_PORT` in root `.env`, update `DATABASE_URL` in `backend/.env` to match.
+2. **Redis & Elasticsearch:** Default Docker Compose ports (`REDIS_PORT=6379`, `ELASTICSEARCH_URL=http://localhost:9200`) already match `backend/.env.example`.
+3. **OAuth, SMTP & Secrets:** Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD` (and optionally `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`, `ADMIN_EMAILS`).
 
 ### Key Environment Variables
 
@@ -160,7 +164,7 @@ Copy-Item frontend\.env.example frontend\.env
   - SMTP (Test): `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`, `ETHEREAL_FROM_NAME`
   - Slack: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`
   - Worker & Rate Limits: `WORKER_CONCURRENCY`, `WORKER_MAX_ATTEMPTS`, `WORKER_BACKOFF_DELAY_MS`, `MIN_DELAY_BETWEEN_EMAILS_MS`, `MAX_EMAILS_PER_HOUR_PER_SENDER`, `MAX_EMAILS_PER_HOUR_GLOBAL`
-- **Frontend (`frontend/.env`):** `VITE_BACKEND_URL` (`http://localhost:5000`)
+- **Frontend (optional):** No `.env` file is required for local development (`VITE_BACKEND_URL` defaults to `http://localhost:5000`).
 
 ---
 

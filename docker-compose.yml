@@ -11,7 +11,6 @@ services:
   # ─────────────────────────── PostgreSQL ───────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: reachinbox_postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-reachinbox_db}
@@ -33,12 +32,11 @@ services:
   # ─────────────────────────── Redis ─────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: reachinbox_redis
     restart: unless-stopped
     # Enable AOF (Append-Only File) persistence
     command: redis-server --appendonly yes
     ports:
-      - '6379:6379'
+      - '${REDIS_PORT:-6379}:6379'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -62,17 +60,16 @@ services:
   # On Windows/macOS with Docker Desktop, this is handled automatically.
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.0
-    container_name: reachinbox_elasticsearch
     restart: unless-stopped
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
-      # JVM heap: 512m min/max — suitable for development on 8 GB RAM
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
       - cluster.name=reachinbox-dev
       - node.name=reachinbox-node-1
+      # JVM heap: 512m min/max — suitable for development on 8 GB RAM
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
     ports:
-      - '9200:9200'
+      - '${ELASTICSEARCH_PORT:-9200}:9200'
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
     mem_limit: 1g
@@ -88,14 +85,10 @@ services:
 # ─────────────────────── Named Volumes ──────────────────────────────
 volumes:
   postgres_data:
-    name: reachinbox_postgres_data
   redis_data:
-    name: reachinbox_redis_data
   elasticsearch_data:
-    name: reachinbox_elasticsearch_data
 
 # ─────────────────────── Networks ───────────────────────────────────
 networks:
   reachinbox_net:
-    name: reachinbox_network
     driver: bridge
