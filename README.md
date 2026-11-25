@@ -111,7 +111,7 @@ reachinbox/
 From the parent directory where you want to clone the project, clone the repository, enter the repository root, and install workspace dependencies:
 
 ```powershell
-git clone <your-repository-url> Reachinbox
+git clone https://github.com/aaryan417/Reachinbox
 cd Reachinbox
 npm install
 ```
