@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SenderProvider {
+  GMAIL
+  ETHEREAL
+  SMTP
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  COMPLETED
+  PAUSED
+  FAILED
+  CANCELLED
+}
+
+enum EmailStatus {
+  PENDING
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  RATE_LIMITED
+  CANCELLED
+}
+
+enum EmailLogEvent {
+  CREATED
+  QUEUED
+  ATTEMPTING
+  SENT
+  FAILED
+  RATE_LIMITED
+  RETRIED
+  CANCELLED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  googleId  String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  senderAccounts   SenderAccount[]
+  campaigns        Campaign[]
+  scheduledEmails  ScheduledEmail[]
+  emailLogs        EmailLog[]
+  slackIntegration SlackIntegration?
+
+  @@index([email])
+  @@map("users")
+}
+
+model SenderAccount {
+  id               String         @id @default(uuid())
+  userId           String
+  email            String
+  displayName      String?
+  provider         SenderProvider @default(ETHEREAL)
+  accessToken      String?
+  refreshToken     String?
+  tokenExpiresAt   DateTime?
+  maxEmailsPerHour Int            @default(50)
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns       Campaign[]
+  scheduledEmails ScheduledEmail[]
+
+  @@unique([userId, email])
+  @@index([userId])
+  @@map("sender_accounts")
+}
+
+model Campaign {
+  id                   String         @id @default(uuid())
+  userId               String
+  senderAccountId      String?
+  name                 String
+  subject              String
+  bodyHtml             String
+  bodyText             String?
+  status               CampaignStatus @default(DRAFT)
+  scheduledAt          DateTime?
+  delayBetweenEmailsMs Int            @default(1000)
+  hourlyLimit          Int            @default(50)
+  totalRecipients      Int            @default(0)
+  sentCount            Int            @default(0)
+  failedCount          Int            @default(0)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderAccount   SenderAccount?    @relation(fields: [senderAccountId], references: [id], onDelete: SetNull)
+  scheduledEmails ScheduledEmail[]
+  attachments     EmailAttachment[]
+
+  @@index([userId, status])
+  @@index([scheduledAt])
+  @@map("campaigns")
+}
+
+model EmailAttachment {
+  id           String   @id @default(uuid())
+  campaignId   String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String   @unique
+  storagePath  String
+  createdAt    DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@map("email_attachments")
+}
+
+model ScheduledEmail {
+  id              String      @id @default(uuid())
+  userId          String
+  campaignId      String?
+  senderAccountId String?
+  recipientEmail  String
+  recipientName   String?
+  subject         String
+  bodyHtml        String
+  bodyText        String?
+  status          EmailStatus @default(PENDING)
+  scheduledAt     DateTime
+  sentAt          DateTime?
+  failedAt        DateTime?
+  retryCount      Int         @default(0)
+  maxRetries      Int         @default(3)
+  lastError       String?
+  bullmqJobId     String?     @unique
+  idempotencyKey  String      @unique
+  messageId       String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign      Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  senderAccount SenderAccount? @relation(fields: [senderAccountId], references: [id], onDelete: SetNull)
+  logs          EmailLog[]
+
+  @@index([status, scheduledAt])
+  @@index([campaignId, status])
+  @@index([userId, status])
+  @@index([senderAccountId, sentAt])
+  @@index([recipientEmail])
+  @@map("scheduled_emails")
+}
+
+model EmailLog {
+  id               String        @id @default(uuid())
+  scheduledEmailId String
+  userId           String?
+  event            EmailLogEvent
+  details          String?
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+
+  scheduledEmail ScheduledEmail @relation(fields: [scheduledEmailId], references: [id], onDelete: Cascade)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([scheduledEmailId, createdAt])
+  @@index([event])
+  @@map("email_logs")
+}
+
+model SlackIntegration {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  teamId      String
+  teamName    String?
+  channelId   String?
+  channelName String?
+  accessToken String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("slack_integrations")
+}

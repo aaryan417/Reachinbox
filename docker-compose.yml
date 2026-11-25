@@ -1,0 +1,101 @@
+# ============================================================
+# docker-compose.yml — ReachInbox Local Development Stack
+# ============================================================
+# SECURITY NOTE: Elasticsearch security (xpack.security.enabled)
+# is DISABLED below. This is intentional for local development
+# only and must NEVER be used in a production deployment.
+# ============================================================
+
+services:
+
+  # ─────────────────────────── PostgreSQL ───────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: reachinbox_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-reachinbox_db}
+      POSTGRES_USER: ${POSTGRES_USER:-reachinbox_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_env}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-reachinbox_user} -d ${POSTGRES_DB:-reachinbox_db}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - reachinbox_net
+
+  # ─────────────────────────── Redis ─────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: reachinbox_redis
+    restart: unless-stopped
+    # Enable AOF (Append-Only File) persistence
+    command: redis-server --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - reachinbox_net
+
+  # ─────────────────────────── Elasticsearch ─────────────────────────
+  # IMPORTANT: xpack.security.enabled=false is for LOCAL DEVELOPMENT
+  # ONLY. Always enable security (TLS + auth) in production.
+  #
+  # NOTE FOR LINUX HOSTS: Elasticsearch requires vm.max_map_count >= 262144.
+  # If the container fails to start, run this on the host (not in Docker):
+  #   sudo sysctl -w vm.max_map_count=262144
+  # To make it persistent, add to /etc/sysctl.conf:
+  #   vm.max_map_count=262144
+  # On Windows/macOS with Docker Desktop, this is handled automatically.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.0
+    container_name: reachinbox_elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      # JVM heap: 512m min/max — suitable for development on 8 GB RAM
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - cluster.name=reachinbox-dev
+      - node.name=reachinbox-node-1
+    ports:
+      - '9200:9200'
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:9200/_cluster/health || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - reachinbox_net
+
+# ─────────────────────── Named Volumes ──────────────────────────────
+volumes:
+  postgres_data:
+    name: reachinbox_postgres_data
+  redis_data:
+    name: reachinbox_redis_data
+  elasticsearch_data:
+    name: reachinbox_elasticsearch_data
+
+# ─────────────────────── Networks ───────────────────────────────────
+networks:
+  reachinbox_net:
+    name: reachinbox_network
+    driver: bridge
